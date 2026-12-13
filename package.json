@@ -1,0 +1,18 @@
+{
+  "name": "agentproof-x402",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cryptographic Ed25519 web attestation, signed A2A JSON receipts, and verifiable URL diff oracle for AI agents via x402 (USDC on Base) and Remote MCP.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/run.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260101.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^4.0.0"
+  }
+}
