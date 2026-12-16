@@ -159,6 +159,11 @@ export function renderLandingHtml(origin: string, env: Env): string {
 }</textarea>
     <button onclick="runDemo()">Sign &amp; Notarize (Free Demo)</button>
     <pre id="out"></pre>
+
+    <div style="margin-top:42px;padding-top:20px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+      <span style="color:var(--muted);font-size:0.85rem;">Listed in Official MCP Registry (<code>io.github.digitalfuture/agentproof-x402</code>)</span>
+      <a href="https://glama.ai/mcp/connectors/io.github.digitalfuture/agentproof-x402"><img src="https://glama.ai/mcp/connectors/io.github.digitalfuture/agentproof-x402/badges/score.svg" alt="AgentProof MCP connector on Glama" loading="lazy" /></a>
+    </div>
   </div>
   <script>
     async function runDemo() {
