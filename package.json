@@ -1,6 +1,6 @@
 {
   "name": "agentproof-x402",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Cryptographic Ed25519 web attestation, signed A2A JSON receipts, and verifiable URL diff oracle for AI agents via x402 (USDC on Base) and Remote MCP.",
   "type": "module",

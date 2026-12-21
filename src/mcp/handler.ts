@@ -2,7 +2,8 @@ import type { Env } from "../types.js";
 import type { ProofStore } from "../storage/d1.js";
 import { attestJson, attestUrl, diffUrlAgainstBaseline } from "../notary/engine.js";
 import { verifyCanonicalPayload } from "../crypto/notary.js";
-import { enforceX402Payment, type X402RouteSpec } from "../x402/middleware.js";
+import { enforceX402Payment, sanitizeVerifyReason, type X402RouteSpec } from "../x402/middleware.js";
+import { claimUsdcApiKey } from "../keys/usdc-keys.js";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -14,8 +15,21 @@ interface JsonRpcRequest {
 const MCP_TOOLS = [
   {
     name: "agentproof_info",
-    description: "Free tool returning AgentProof Ed25519 notary capabilities, JWKS URL, and x402 Base USDC pricing.",
+    description: "Free tool returning AgentProof Ed25519 notary capabilities, JWKS URL, x402 Base USDC pricing & prepaid API key info.",
     inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "claim_usdc_api_key",
+    description:
+      "Free self-serve tool: verify a Base Mainnet USDC transfer (>= $0.10) to AgentProof's payTo address and receive (or top up) a prepaid X-API-Key (ap_live_...) for paid tools without x402 signing.",
+    inputSchema: {
+      type: "object",
+      required: ["txHash"],
+      properties: {
+        txHash: { type: "string", description: "Base Mainnet USDC transfer transaction hash (0x...)" },
+        apiKey: { type: "string", description: "Optional existing ap_live_... key to top up" },
+      },
+    },
   },
   {
     name: "verify_receipt",
@@ -110,7 +124,7 @@ export async function handleMcpRequest(
     return rpcOk(body.id, {
       protocolVersion: "2025-03-26",
       capabilities: { tools: {} },
-      serverInfo: { name: env.APP_NAME || "AgentProof", version: env.APP_VERSION || "0.1.0" },
+      serverInfo: { name: env.APP_NAME || "AgentProof", version: env.APP_VERSION || "0.2.0" },
     });
   }
   if (body.method === "ping") return rpcOk(body.id, {});
@@ -120,6 +134,10 @@ export async function handleMcpRequest(
     const params = body.params ?? {};
     const toolName = String(params.name ?? "");
     const args = (params.arguments ?? {}) as Record<string, unknown>;
+    const rpcMeta =
+      params._meta && typeof params._meta === "object"
+        ? (params._meta as Record<string, unknown>)
+        : undefined;
 
     if (toolName === "agentproof_info") {
       await store.recordMetric("/mcp:agentproof_info", "free");
@@ -130,17 +148,39 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentProof",
-                version: env.APP_VERSION || "0.1.0",
+                version: env.APP_VERSION || "0.2.0",
                 algorithm: "Ed25519",
                 jwksUrl: `${origin}/.well-known/jwks.json`,
                 network: env.X402_NETWORK || "eip155:8453",
+                payTo: env.PAY_TO_ADDRESS || null,
                 paidTools: { attest_url: "$0.002", attest_json: "$0.001", diff_url: "$0.003" },
+                paymentMethods: [
+                  "x402 v2 / v1 header (PAYMENT-SIGNATURE / X-PAYMENT) or MCP params._meta['x402/payment']",
+                  "Prepaid Base USDC API Key (X-API-Key: ap_live_... via claim_usdc_api_key or POST /v1/keys/claim)",
+                ],
               },
               null,
               2
             ),
           },
         ],
+      });
+    }
+
+    if (toolName === "claim_usdc_api_key") {
+      const claimed = await claimUsdcApiKey(
+        {
+          txHash: typeof args.txHash === "string" ? args.txHash : undefined,
+          apiKey: typeof args.apiKey === "string" ? args.apiKey : undefined,
+        },
+        env,
+        store,
+        fetchFn
+      );
+      await store.recordMetric("/mcp:claim_usdc_api_key", claimed.ok ? "free" : "error");
+      return rpcOk(body.id, {
+        isError: !claimed.ok,
+        content: [{ type: "text", text: JSON.stringify(claimed, null, 2) }],
       });
     }
 
@@ -171,9 +211,14 @@ export async function handleMcpRequest(
       outputExample: { receiptId: "ap_demo", algorithm: "Ed25519" },
     };
 
-    const pay = await enforceX402Payment(request, spec, env, fetchFn);
+    const pay = await enforceX402Payment(request, spec, env, fetchFn, { store, rpcMeta });
     if (!pay.allowed && pay.response402) {
-      await store.recordMetric(pay.verifyRejected ? `/mcp:${toolName}:verify_rejected` : `/mcp:${toolName}`, pay.verifyRejected ? "error" : "challenge_402");
+      await store.recordMetric(
+        pay.verifyRejected
+          ? `/mcp:${toolName}:verify_rejected:${sanitizeVerifyReason(pay.verifyReason)}`
+          : `/mcp:${toolName}`,
+        pay.verifyRejected ? "error" : "challenge_402"
+      );
       return pay.response402;
     }
 
@@ -195,7 +240,11 @@ export async function handleMcpRequest(
     if (pay.paid && pay.settle) {
       const settled = await pay.settle();
       if (settled.paymentResponseHeader) extraHeaders["PAYMENT-RESPONSE"] = settled.paymentResponseHeader;
-      await store.recordMetric(`/mcp:${toolName}`, "paid", settled.ok ? price : 0);
+      if (typeof settled.remainingBalanceMicroUsdc === "number") {
+        extraHeaders["X-AgentProof-Balance-MicroUsdc"] = String(settled.remainingBalanceMicroUsdc);
+      }
+      const routeLabel = pay.paymentMethod === "api_key" ? `/mcp:${toolName}:key` : `/mcp:${toolName}`;
+      await store.recordMetric(routeLabel, "paid", settled.ok ? price : 0);
     } else {
       await store.recordMetric(`/mcp:${toolName}`, "free");
     }

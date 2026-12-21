@@ -111,7 +111,7 @@ async function main() {
     bindings: [
       { type: "d1", name: "DB", id: dbId },
       { type: "plain_text", name: "APP_NAME", text: "AgentProof" },
-      { type: "plain_text", name: "APP_VERSION", text: "0.1.0" },
+      { type: "plain_text", name: "APP_VERSION", text: "0.2.0" },
       { type: "plain_text", name: "NOTARY_KEY_ID", text: "agentproof-ed25519-v1" },
       { type: "secret_text", name: "NOTARY_PRIVATE_JWK", text: notaryJwk },
       { type: "plain_text", name: "X402_NETWORK", text: fileEnv.X402_NETWORK || "eip155:8453" },
@@ -166,7 +166,7 @@ async function main() {
     body: JSON.stringify({ url: "https://example.com" }),
   });
   const p402 = await paid402.json();
-  console.log(`LIVE_402_STATUS=${paid402.status} PAY_TO=${p402.accepts?.[0]?.payTo} AMT=${p402.accepts?.[0]?.amount}`);
+  console.log(`LIVE_402_STATUS=${paid402.status} PAY_TO=${p402.accepts?.[0]?.payTo} AMT=${p402.accepts?.[0]?.amount} ALT_KEY=${p402.alternativePayment?.header}`);
 }
 
 main().catch((err) => {

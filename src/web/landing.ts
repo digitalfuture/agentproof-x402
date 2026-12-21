@@ -6,7 +6,7 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
     description:
       "Cryptographic Ed25519 web attestation, signed A2A JSON notary, and verifiable URL diff oracle for autonomous AI agents. Pay-per-call via x402 (USDC on Base).",
     url: origin,
-    version: env.APP_VERSION || "0.1.0",
+    version: env.APP_VERSION || "0.2.0",
     protocols: {
       mcp: `${origin}/mcp`,
       jwks: `${origin}/.well-known/jwks.json`,
@@ -81,15 +81,19 @@ export function buildLlmsTxt(origin: string, env: Env): string {
 - Verify Receipt: POST ${origin}/v1/verify (Free)
 - Retrieve Stored Receipt: GET ${origin}/v1/receipt/:id (Free)
 
-## Paid Endpoints (x402 v2 — USDC on Base)
+## Paid Endpoints (x402 v2/v1 or Prepaid Base USDC API Key)
 - POST ${origin}/v1/attest/url ($0.002 USDC): Fetch public URL, hash content & extract prices/numbers, return permanent Ed25519-signed receipt.
 - POST ${origin}/v1/attest/json ($0.001 USDC): Notarize any canonical JSON contract/output with Ed25519 signature + timestamp.
 - POST ${origin}/v1/diff/url ($0.003 USDC): Signed diff against previous URL attestation (detects hash, HTTP status, title, and price/number deltas).
+
+## Self-Serve Prepaid Base USDC API Keys (No x402 wallet required)
+- POST ${origin}/v1/keys/claim (or MCP tool claim_usdc_api_key): Submit a Base Mainnet USDC transfer txHash (>= $0.10) to receive an instant X-API-Key (ap_live_...).
+- GET ${origin}/v1/keys/balance: Check remaining micro-USDC credit balance.
 `;
 }
 
 export function renderLandingHtml(origin: string, env: Env): string {
-  const version = env.APP_VERSION || "0.1.0";
+  const version = env.APP_VERSION || "0.2.0";
   const network = env.X402_NETWORK || "eip155:8453";
   return `<!DOCTYPE html>
 <html lang="en">

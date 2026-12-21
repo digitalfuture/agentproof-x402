@@ -3,7 +3,7 @@
   "name": "io.github.digitalfuture/agentproof-x402",
   "title": "AgentProof — Ed25519 Web Attestation & Diff Oracle",
   "description": "Cryptographic Ed25519 web receipts, signed A2A JSON notary & verifiable URL diff oracle (x402 Base).",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "repository": {
     "url": "https://github.com/digitalfuture/agentproof-x402",
     "source": "github"

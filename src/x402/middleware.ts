@@ -1,4 +1,6 @@
 import type { Env } from "../types.js";
+import type { ProofStore } from "../storage/d1.js";
+import { extractApiKey, sha256Hex } from "../keys/usdc-keys.js";
 
 export interface X402RouteSpec {
   path: string;
@@ -12,10 +14,17 @@ export interface X402RouteSpec {
 export interface X402PaymentCheckResult {
   allowed: boolean;
   paid: boolean;
+  paymentMethod?: "x402" | "api_key" | "free";
   verifyRejected?: boolean;
   verifyReason?: string;
   response402?: Response;
-  settle?: () => Promise<{ ok: boolean; txHash?: string; paymentResponseHeader?: string; error?: string }>;
+  settle?: () => Promise<{
+    ok: boolean;
+    txHash?: string;
+    paymentResponseHeader?: string;
+    remainingBalanceMicroUsdc?: number;
+    error?: string;
+  }>;
 }
 
 const DEFAULT_NETWORK = "eip155:8453";
@@ -31,12 +40,23 @@ function encodeBase64Json(obj: unknown): string {
 
 function decodeBase64Json(raw: string): Record<string, unknown> | null {
   try {
-    const binary = atob(raw);
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("{")) return JSON.parse(trimmed) as Record<string, unknown>;
+    const binary = atob(trimmed);
     const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
     return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
   } catch {
     return null;
   }
+}
+
+export function sanitizeVerifyReason(reason?: string): string {
+  const clean = String(reason || "unknown")
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 32);
+  return clean || "unknown";
 }
 
 function mapNetworkForVersion(network: string, version: 1 | 2): string {
@@ -59,6 +79,7 @@ export function buildPaymentRequiredPayload(
   const asset = env.X402_ASSET || DEFAULT_ASSET;
   const payTo = env.PAY_TO_ADDRESS || "0x0000000000000000000000000000000000000000";
   const amount = String(spec.priceMicroUsdc);
+  const origin = new URL(requestUrl).origin;
 
   return {
     x402Version: 2,
@@ -79,6 +100,19 @@ export function buildPaymentRequiredPayload(
         extra: { name: "USD Coin", version: "2" },
       },
     ],
+    alternativePayment: {
+      type: "prepaid_usdc_api_key",
+      description:
+        "No x402 wallet? Send >= $0.10 USDC on Base Mainnet to payTo, claim an instant API key via POST /v1/keys/claim (or MCP tool claim_usdc_api_key), then pass X-API-Key header.",
+      network,
+      asset,
+      payTo,
+      minDepositUsd: 0.1,
+      claimEndpoint: `${origin}/v1/keys/claim`,
+      balanceEndpoint: `${origin}/v1/keys/balance`,
+      mcpTool: "claim_usdc_api_key",
+      header: "X-API-Key: ap_live_...",
+    },
     extensions: {
       bazaar: {
         info: {
@@ -91,54 +125,107 @@ export function buildPaymentRequiredPayload(
   };
 }
 
+function build402Response(payload: Record<string, unknown>, errorOverride?: string): Response {
+  const body = errorOverride ? { ...payload, error: errorOverride } : payload;
+  return new Response(JSON.stringify(body, null, 2), {
+    status: 402,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "PAYMENT-REQUIRED": encodeBase64Json(payload),
+      "Access-Control-Expose-Headers":
+        "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-AgentProof-Balance-MicroUsdc",
+    },
+  });
+}
+
 export async function enforceX402Payment(
   request: Request,
   spec: X402RouteSpec,
   env: Env,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  options: { store?: ProofStore; rpcMeta?: Record<string, unknown> } = {}
 ): Promise<X402PaymentCheckResult> {
   if (env.X402_ENABLED === "false") {
-    return { allowed: true, paid: false };
+    return { allowed: true, paid: false, paymentMethod: "free" };
   }
 
   const bypassHeader = request.headers.get("x-agentproof-bypass");
   if (env.DEMO_BYPASS_TOKEN && bypassHeader && bypassHeader === env.DEMO_BYPASS_TOKEN) {
-    return { allowed: true, paid: false };
+    return { allowed: true, paid: false, paymentMethod: "free" };
   }
 
-  const paymentHeader =
-    request.headers.get("payment-signature") || request.headers.get("x-payment");
   const requiredPayload = buildPaymentRequiredPayload(request.url, spec, env);
 
-  if (!paymentHeader) {
+  const apiKey = extractApiKey(request, options.rpcMeta);
+  if (apiKey && options.store) {
+    const keyHash = await sha256Hex(apiKey);
+    const keyRecord = await options.store.getApiKey(keyHash);
+    if (!keyRecord) {
+      return {
+        allowed: false,
+        paid: false,
+        verifyRejected: true,
+        verifyReason: "api_key_invalid",
+        response402: build402Response(
+          requiredPayload,
+          "Invalid X-API-Key. Claim a prepaid Base USDC key via POST /v1/keys/claim."
+        ),
+      };
+    }
+    if (keyRecord.balanceMicroUsdc < spec.priceMicroUsdc) {
+      return {
+        allowed: false,
+        paid: false,
+        verifyRejected: true,
+        verifyReason: "api_key_low_balance",
+        response402: build402Response(
+          requiredPayload,
+          `Insufficient API key balance (${keyRecord.balanceMicroUsdc} micro-USDC < ${spec.priceMicroUsdc} required).`
+        ),
+      };
+    }
+    const store = options.store;
     return {
-      allowed: false,
-      paid: false,
-      response402: new Response(JSON.stringify(requiredPayload, null, 2), {
-        status: 402,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "PAYMENT-REQUIRED": encodeBase64Json(requiredPayload),
-          "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE",
-        },
-      }),
+      allowed: true,
+      paid: true,
+      paymentMethod: "api_key",
+      settle: async () => {
+        const debited = await store.debitApiKey(keyHash, spec.priceMicroUsdc);
+        return {
+          ok: debited.ok,
+          remainingBalanceMicroUsdc: debited.balanceMicroUsdc,
+          error: debited.ok ? undefined : "Concurrent balance depletion",
+        };
+      },
     };
   }
 
-  const decodedPayment = decodeBase64Json(paymentHeader);
+  let paymentHeader =
+    request.headers.get("payment-signature") || request.headers.get("x-payment");
+  let decodedPayment: Record<string, unknown> | null = null;
+
+  if (!paymentHeader && options.rpcMeta && "x402/payment" in options.rpcMeta) {
+    const metaPay = options.rpcMeta["x402/payment"];
+    if (typeof metaPay === "string" && metaPay.trim()) {
+      paymentHeader = metaPay.trim();
+    } else if (metaPay && typeof metaPay === "object") {
+      decodedPayment = metaPay as Record<string, unknown>;
+      paymentHeader = encodeBase64Json(decodedPayment);
+    }
+  }
+
+  if (!paymentHeader) {
+    return { allowed: false, paid: false, response402: build402Response(requiredPayload) };
+  }
+
+  if (!decodedPayment) decodedPayment = decodeBase64Json(paymentHeader);
   if (!decodedPayment) {
     return {
       allowed: false,
       paid: false,
       verifyRejected: true,
       verifyReason: "malformed_header",
-      response402: new Response(JSON.stringify({ error: "Malformed PAYMENT-SIGNATURE header", ...requiredPayload }), {
-        status: 402,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "PAYMENT-REQUIRED": encodeBase64Json(requiredPayload),
-        },
-      }),
+      response402: build402Response(requiredPayload, "Malformed PAYMENT-SIGNATURE header"),
     };
   }
 
@@ -179,7 +266,7 @@ export async function enforceX402Payment(
   });
 
   let verifyOk = false;
-  let verifyReason = "Facilitator verification failed";
+  let verifyReason = "facilitator_verify_failed";
   try {
     const vRes = await fetchFn(`${facilitatorBase}/verify`, { method: "POST", headers, body: verifyBody });
     let vJson: Record<string, unknown> | null = null;
@@ -194,10 +281,10 @@ export async function enforceX402Payment(
     } else if (vJson && (typeof vJson.invalidReason === "string" || typeof vJson.error === "string")) {
       verifyReason = String(vJson.invalidReason ?? vJson.error);
     } else {
-      verifyReason = `Facilitator returned HTTP ${vRes.status}`;
+      verifyReason = `facilitator_http_${vRes.status}`;
     }
   } catch (err) {
-    verifyReason = err instanceof Error ? err.message : "Facilitator unreachable";
+    verifyReason = err instanceof Error ? err.message : "facilitator_unreachable";
   }
 
   if (!verifyOk) {
@@ -206,13 +293,7 @@ export async function enforceX402Payment(
       paid: false,
       verifyRejected: true,
       verifyReason,
-      response402: new Response(JSON.stringify({ error: `Payment verification rejected: ${verifyReason}`, ...requiredPayload }), {
-        status: 402,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "PAYMENT-REQUIRED": encodeBase64Json(requiredPayload),
-        },
-      }),
+      response402: build402Response(requiredPayload, `Payment verification rejected: ${verifyReason}`),
     };
   }
 
@@ -233,13 +314,14 @@ export async function enforceX402Payment(
         paymentResponseHeader: encodeBase64Json({
           success,
           transaction: txHash ?? null,
-          network: env.X402_NETWORK || DEFAULT_NETWORK,
+          network: paymentRequirements.network,
         }),
+        error: success ? undefined : String(sJson.errorReason ?? sJson.error ?? "Settlement failed"),
       };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : "Settlement error" };
     }
   };
 
-  return { allowed: true, paid: true, settle };
+  return { allowed: true, paid: true, paymentMethod: "x402", settle };
 }
