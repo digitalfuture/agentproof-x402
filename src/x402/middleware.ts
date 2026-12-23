@@ -1,6 +1,14 @@
 import type { Env } from "../types.js";
 import type { ProofStore } from "../storage/d1.js";
 import { extractApiKey, sha256Hex } from "../keys/usdc-keys.js";
+import {
+  buildPolarCardCheckoutInfo,
+  D1PolarBillingStore,
+  isPolarApiKey,
+  POLAR_CHECKOUT_URL,
+  resolvePolarApiKey,
+  type PolarBillingStore,
+} from "../keys/polar-keys.js";
 
 export interface X402RouteSpec {
   path: string;
@@ -112,6 +120,7 @@ export function buildPaymentRequiredPayload(
       balanceEndpoint: `${origin}/v1/keys/balance`,
       mcpTool: "claim_usdc_api_key",
       header: "X-API-Key: ap_live_...",
+      cardCheckout: buildPolarCardCheckoutInfo(),
     },
     extensions: {
       bazaar: {
@@ -157,6 +166,62 @@ export async function enforceX402Payment(
   const requiredPayload = buildPaymentRequiredPayload(request.url, spec, env);
 
   const apiKey = extractApiKey(request, options.rpcMeta);
+  if (apiKey && isPolarApiKey(apiKey)) {
+    const billingStore: PolarBillingStore | undefined = env.BILLING_DB
+      ? new D1PolarBillingStore(env.BILLING_DB)
+      : options.store;
+    if (!billingStore) {
+      return {
+        allowed: false,
+        paid: false,
+        verifyRejected: true,
+        verifyReason: "billing_store_unavailable",
+        response402: build402Response(
+          requiredPayload,
+          `Billing store unavailable for DF_LIVE_ API keys. Purchase or manage credits at ${POLAR_CHECKOUT_URL}`
+        ),
+      };
+    }
+    const resolved = await resolvePolarApiKey(apiKey, billingStore, fetchFn);
+    if (!resolved.ok || !resolved.record || !resolved.keyHash) {
+      return {
+        allowed: false,
+        paid: false,
+        verifyRejected: true,
+        verifyReason: resolved.reason || "api_key_invalid",
+        response402: build402Response(
+          requiredPayload,
+          `Invalid or inactive DF_LIVE_ API key. Purchase a prepaid card pack ($5/$10/$20) at ${POLAR_CHECKOUT_URL}`
+        ),
+      };
+    }
+    if (resolved.record.balanceMicroUsdc < spec.priceMicroUsdc) {
+      return {
+        allowed: false,
+        paid: false,
+        verifyRejected: true,
+        verifyReason: "api_key_insufficient_balance",
+        response402: build402Response(
+          requiredPayload,
+          `Insufficient API key balance (${resolved.record.balanceMicroUsdc} micro-USD < ${spec.priceMicroUsdc} required). Buy a new credit pack at ${POLAR_CHECKOUT_URL}`
+        ),
+      };
+    }
+    const polarKeyHash = resolved.keyHash;
+    return {
+      allowed: true,
+      paid: true,
+      paymentMethod: "api_key",
+      settle: async () => {
+        const debited = await billingStore.debitApiKey(polarKeyHash, spec.priceMicroUsdc);
+        return {
+          ok: debited.ok,
+          remainingBalanceMicroUsdc: debited.balanceMicroUsdc,
+          error: debited.ok ? undefined : "Concurrent balance depletion",
+        };
+      },
+    };
+  }
   if (apiKey && options.store) {
     const keyHash = await sha256Hex(apiKey);
     const keyRecord = await options.store.getApiKey(keyHash);

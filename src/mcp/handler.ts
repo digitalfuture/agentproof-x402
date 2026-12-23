@@ -4,6 +4,7 @@ import { attestJson, attestUrl, diffUrlAgainstBaseline } from "../notary/engine.
 import { verifyCanonicalPayload } from "../crypto/notary.js";
 import { enforceX402Payment, sanitizeVerifyReason, type X402RouteSpec } from "../x402/middleware.js";
 import { claimUsdcApiKey } from "../keys/usdc-keys.js";
+import { POLAR_CHECKOUT_URL } from "../keys/polar-keys.js";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -154,7 +155,9 @@ export async function handleMcpRequest(
                 network: env.X402_NETWORK || "eip155:8453",
                 payTo: env.PAY_TO_ADDRESS || null,
                 paidTools: { attest_url: "$0.002", attest_json: "$0.001", diff_url: "$0.003" },
+                cardPaymentUrl: POLAR_CHECKOUT_URL,
                 paymentMethods: [
+                  "Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 8 DigitalFuture services)",
                   "x402 v2 / v1 header (PAYMENT-SIGNATURE / X-PAYMENT) or MCP params._meta['x402/payment']",
                   "Prepaid Base USDC API Key (X-API-Key: ap_live_... via claim_usdc_api_key or POST /v1/keys/claim)",
                 ],
