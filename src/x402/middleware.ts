@@ -38,6 +38,10 @@ export interface X402PaymentCheckResult {
 const DEFAULT_NETWORK = "eip155:8453";
 const DEFAULT_ASSET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const DEFAULT_FACILITATOR = "https://facilitator.payai.network";
+const DEFAULT_SOLANA_NETWORK = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+const DEFAULT_SOLANA_ASSET = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const DEFAULT_SOLANA_PAY_TO = "5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy";
+const DEFAULT_SOLANA_FEE_PAYER = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";
 
 function encodeBase64Json(obj: unknown): string {
   const bytes = new TextEncoder().encode(JSON.stringify(obj));
@@ -71,9 +75,11 @@ function mapNetworkForVersion(network: string, version: 1 | 2): string {
   if (version === 1) {
     if (network === "eip155:8453") return "base";
     if (network === "eip155:84532") return "base-sepolia";
+    if (network === DEFAULT_SOLANA_NETWORK) return "solana";
   } else {
     if (network === "base") return "eip155:8453";
     if (network === "base-sepolia") return "eip155:84532";
+    if (network === "solana") return DEFAULT_SOLANA_NETWORK;
   }
   return network;
 }
@@ -88,6 +94,35 @@ export function buildPaymentRequiredPayload(
   const payTo = env.PAY_TO_ADDRESS || "0x0000000000000000000000000000000000000000";
   const amount = String(spec.priceMicroUsdc);
   const origin = new URL(requestUrl).origin;
+  const solanaPayTo = (env.SOLANA_PAY_TO_ADDRESS ?? DEFAULT_SOLANA_PAY_TO).trim();
+  const solanaFeePayer = (env.SOLANA_FEE_PAYER ?? DEFAULT_SOLANA_FEE_PAYER).trim();
+  const accepts: Array<Record<string, unknown>> = [
+    {
+      scheme: "exact",
+      network,
+      asset,
+      amount,
+      payTo,
+      maxTimeoutSeconds: 60,
+      extra: {
+        name: "USD Coin",
+        version: "2",
+      },
+    },
+  ];
+  if (solanaPayTo && solanaPayTo !== "disabled") {
+    accepts.push({
+      scheme: "exact",
+      network: DEFAULT_SOLANA_NETWORK,
+      asset: DEFAULT_SOLANA_ASSET,
+      amount,
+      payTo: solanaPayTo,
+      maxTimeoutSeconds: 60,
+      extra: {
+        feePayer: solanaFeePayer,
+      },
+    });
+  }
 
   return {
     x402Version: 2,
@@ -97,17 +132,7 @@ export function buildPaymentRequiredPayload(
       description: spec.description,
       mimeType: "application/json",
     },
-    accepts: [
-      {
-        scheme: "exact",
-        network,
-        asset,
-        amount,
-        payTo,
-        maxTimeoutSeconds: 60,
-        extra: { name: "USD Coin", version: "2" },
-      },
-    ],
+    accepts,
     alternativePayment: {
       type: "prepaid_usdc_api_key",
       description:
@@ -299,7 +324,13 @@ export async function enforceX402Payment(
   if (env.X402_FACILITATOR_AUTH) headers["Authorization"] = env.X402_FACILITATOR_AUTH;
 
   const clientVersion: 1 | 2 = decodedPayment.x402Version === 1 ? 1 : 2;
-  const baseRequirements = (requiredPayload.accepts as Array<Record<string, unknown>>)[0];
+  const acceptsList = requiredPayload.accepts as Array<Record<string, unknown>>;
+  const acceptedObj = decodedPayment.accepted && typeof decodedPayment.accepted === "object" ? (decodedPayment.accepted as Record<string, unknown>) : undefined;
+  const rawClientNet = String(acceptedObj?.network || decodedPayment.network || "");
+  const normalizedClientNet = rawClientNet ? mapNetworkForVersion(rawClientNet, 2) : "";
+  const baseRequirements =
+    (normalizedClientNet ? acceptsList.find((opt) => String(opt.network) === normalizedClientNet) : undefined) ||
+    acceptsList[0];
   const paymentRequirements =
     clientVersion === 1
       ? {

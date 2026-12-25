@@ -21,6 +21,8 @@ export interface Env {
   X402_FACILITATOR_URL?: string;
   X402_FACILITATOR_AUTH?: string;
   PAY_TO_ADDRESS?: string;
+  SOLANA_PAY_TO_ADDRESS?: string;
+  SOLANA_FEE_PAYER?: string;
   X402_ENABLED?: string;
   DEMO_BYPASS_TOKEN?: string;
   BASE_RPC_URL?: string;
