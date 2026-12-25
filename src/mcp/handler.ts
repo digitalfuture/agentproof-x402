@@ -16,11 +16,14 @@ interface JsonRpcRequest {
 const MCP_TOOLS = [
   {
     name: "agentproof_info",
+    title: "AgentProof Info & Pricing",
     description: "Free tool returning AgentProof Ed25519 notary capabilities, JWKS URL, x402 Base USDC pricing & prepaid API key info.",
     inputSchema: { type: "object", properties: {} },
+    annotations: { title: "AgentProof Info & Pricing", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "claim_usdc_api_key",
+    title: "Claim Prepaid Base USDC API Key",
     description:
       "Free self-serve tool: verify a Base Mainnet USDC transfer (>= $0.10) to AgentProof's payTo address and receive (or top up) a prepaid X-API-Key (ap_live_...) for paid tools without x402 signing.",
     inputSchema: {
@@ -31,9 +34,11 @@ const MCP_TOOLS = [
         apiKey: { type: "string", description: "Optional existing ap_live_... key to top up" },
       },
     },
+    annotations: { title: "Claim Prepaid Base USDC API Key", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {
     name: "verify_receipt",
+    title: "Verify Ed25519 Signed Receipt",
     description: "Free tool to cryptographically verify an AgentProof Ed25519 signed receipt by receiptId or payload+signature.",
     inputSchema: {
       type: "object",
@@ -43,9 +48,11 @@ const MCP_TOOLS = [
         signature: { type: "string", description: "Base64url Ed25519 signature" },
       },
     },
+    annotations: { title: "Verify Ed25519 Signed Receipt", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "attest_url",
+    title: "Notarize Webpage URL (Ed25519)",
     description: "Paid ($0.002 USDC via x402). Fetches a public URL, hashes content + key numbers/prices, and issues a permanent Ed25519-signed receipt.",
     inputSchema: {
       type: "object",
@@ -55,9 +62,11 @@ const MCP_TOOLS = [
         note: { type: "string" },
       },
     },
+    annotations: { title: "Notarize Webpage URL (Ed25519)", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {
     name: "attest_json",
+    title: "Notarize JSON Contract (Ed25519)",
     description: "Paid ($0.001 USDC via x402). Notarizes any canonical A2A JSON contract or agent output with an Ed25519 signature and timestamped receipt.",
     inputSchema: {
       type: "object",
@@ -68,9 +77,11 @@ const MCP_TOOLS = [
         note: { type: "string" },
       },
     },
+    annotations: { title: "Notarize JSON Contract (Ed25519)", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
     name: "diff_url",
+    title: "Signed URL Diff Against Baseline",
     description: "Paid ($0.003 USDC via x402). Fetches a URL, compares against its prior attested snapshot (or previousReceiptId), and returns a signed diff of text/price/status changes.",
     inputSchema: {
       type: "object",
@@ -80,6 +91,7 @@ const MCP_TOOLS = [
         previousReceiptId: { type: "string" },
       },
     },
+    annotations: { title: "Signed URL Diff Against Baseline", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
 ];
 
