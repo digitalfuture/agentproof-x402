@@ -13,25 +13,36 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+const TOOL_ALIASES: Record<string, string> = {
+  agentproof_info: "get_agentproof_info",
+};
+
 const MCP_TOOLS = [
   {
-    name: "agentproof_info",
-    title: "AgentProof Info & Pricing",
-    description: "Free tool returning AgentProof Ed25519 notary capabilities, JWKS URL, x402 Base USDC pricing & prepaid API key info.",
+    name: "get_agentproof_info",
+    title: "Get AgentProof Info & Pricing",
+    description:
+      "Free tool returning AgentProof Ed25519 notary capabilities, JWKS URL, live Base & Solana USDC pricing (x402 or prepaid API keys), Polar.sh card credits, and storefront links. Returns JSON with name, version, algorithm, jwksUrl, paidTools, and paymentMethods; never fails on valid JSON-RPC calls.",
     inputSchema: { type: "object", properties: {} },
-    annotations: { title: "AgentProof Info & Pricing", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: "Get AgentProof Info & Pricing", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "claim_usdc_api_key",
     title: "Claim Prepaid Base USDC API Key",
     description:
-      "Free self-serve tool: verify a Base Mainnet USDC transfer (>= $0.10) to AgentProof's payTo address and receive (or top up) a prepaid X-API-Key (ap_live_...) for paid tools without x402 signing.",
+      "Free self-serve tool: verify a Base Mainnet USDC transfer (>= $0.10) to AgentProof's payTo address and issue or top up a prepaid X-API-Key (ap_live_...) for paid tools without x402 signing. Returns JSON with ok, apiKey, and balanceMicroUsdc; returns isError=true if txHash is invalid, already claimed, or below $0.10 USDC.",
     inputSchema: {
       type: "object",
       required: ["txHash"],
       properties: {
-        txHash: { type: "string", description: "Base Mainnet USDC transfer transaction hash (0x...)" },
-        apiKey: { type: "string", description: "Optional existing ap_live_... key to top up" },
+        txHash: {
+          type: "string",
+          description: "Base Mainnet 0x transaction hash (66-char hex) of a confirmed USDC transfer (>= $0.10) to AgentProof PAY_TO_ADDRESS.",
+        },
+        apiKey: {
+          type: "string",
+          description: "Optional existing ap_live_... API key to top up instead of issuing a new key.",
+        },
       },
     },
     annotations: { title: "Claim Prepaid Base USDC API Key", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -39,13 +50,14 @@ const MCP_TOOLS = [
   {
     name: "verify_receipt",
     title: "Verify Ed25519 Signed Receipt",
-    description: "Free tool to cryptographically verify an AgentProof Ed25519 signed receipt by receiptId or payload+signature.",
+    description:
+      "Free tool to cryptographically verify an AgentProof Ed25519 signed receipt by stored receiptId or explicit payload + signature. Returns JSON with valid (boolean) and verification details; returns JSON-RPC error if receiptId is not found or inputs are missing.",
     inputSchema: {
       type: "object",
       properties: {
-        receiptId: { type: "string", description: "Receipt ID (e.g. ap_...)" },
-        payload: { type: "object", description: "Signed receipt payload object" },
-        signature: { type: "string", description: "Base64url Ed25519 signature" },
+        receiptId: { type: "string", description: "Stored AgentProof receipt identifier (e.g. 'ap_...')." },
+        payload: { type: "object", description: "Canonical signed receipt payload JSON object (required when receiptId is omitted)." },
+        signature: { type: "string", description: "Base64url-encoded Ed25519 signature string matching payload." },
       },
     },
     annotations: { title: "Verify Ed25519 Signed Receipt", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -53,13 +65,14 @@ const MCP_TOOLS = [
   {
     name: "attest_url",
     title: "Notarize Webpage URL (Ed25519)",
-    description: "Paid ($0.002 USDC via x402). Fetches a public URL, hashes content + key numbers/prices, and issues a permanent Ed25519-signed receipt.",
+    description:
+      "Paid ($0.002 USDC via x402 or X-API-Key). Fetches a public HTTPS/HTTP webpage, hashes content and extracted numbers/prices, and issues a permanent Ed25519-signed receipt stored for future diffs. Returns JSON with receiptId, payload, signatureB64, and verifyUrl; returns HTTP 402 if unpaid or JSON-RPC error on unreachable/SSRF URL.",
     inputSchema: {
       type: "object",
       required: ["url"],
       properties: {
-        url: { type: "string" },
-        note: { type: "string" },
+        url: { type: "string", description: "Public HTTP/HTTPS URL to fetch and cryptographically notarize (private/loopback IPs blocked)." },
+        note: { type: "string", description: "Optional human-readable memo or context note attached to the signed receipt." },
       },
     },
     annotations: { title: "Notarize Webpage URL (Ed25519)", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -67,14 +80,15 @@ const MCP_TOOLS = [
   {
     name: "attest_json",
     title: "Notarize JSON Contract (Ed25519)",
-    description: "Paid ($0.001 USDC via x402). Notarizes any canonical A2A JSON contract or agent output with an Ed25519 signature and timestamped receipt.",
+    description:
+      "Paid ($0.001 USDC via x402 or X-API-Key). Canonicalizes and notarizes any A2A JSON contract or agent output with an Ed25519 signature and timestamped receipt. Returns JSON with receiptId, payload, signatureB64, and verifyUrl; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       required: ["data"],
       properties: {
-        data: { description: "JSON payload to notarize" },
-        subject: { type: "string" },
-        note: { type: "string" },
+        data: { description: "JSON payload (object, array, or primitive) to canonicalize and sign." },
+        subject: { type: "string", description: "Optional short label identifying the contract or agreement (e.g. 'deal-2026-01')." },
+        note: { type: "string", description: "Optional memo stored in the notarized receipt metadata." },
       },
     },
     annotations: { title: "Notarize JSON Contract (Ed25519)", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -82,13 +96,14 @@ const MCP_TOOLS = [
   {
     name: "diff_url",
     title: "Signed URL Diff Against Baseline",
-    description: "Paid ($0.003 USDC via x402). Fetches a URL, compares against its prior attested snapshot (or previousReceiptId), and returns a signed diff of text/price/status changes.",
+    description:
+      "Paid ($0.003 USDC via x402 or X-API-Key). Fetches a public URL, compares it against its prior attested snapshot (or previousReceiptId), and returns a signed Ed25519 diff of text, price, and HTTP status changes. Returns JSON with changed, diff, and signed receipt; returns HTTP 402 if unpaid or JSON-RPC error if fetch fails.",
     inputSchema: {
       type: "object",
       required: ["url"],
       properties: {
-        url: { type: "string" },
-        previousReceiptId: { type: "string" },
+        url: { type: "string", description: "Public HTTP/HTTPS URL to re-fetch and compare against a baseline attestation." },
+        previousReceiptId: { type: "string", description: "Optional prior AgentProof receiptId to diff against (defaults to latest snapshot for this URL)." },
       },
     },
     annotations: { title: "Signed URL Diff Against Baseline", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -137,7 +152,7 @@ export async function handleMcpRequest(
     return rpcOk(body.id, {
       protocolVersion: "2025-03-26",
       capabilities: { tools: {} },
-      serverInfo: { name: env.APP_NAME || "AgentProof", version: env.APP_VERSION || "0.2.0" },
+      serverInfo: { name: env.APP_NAME || "AgentProof", version: env.APP_VERSION || "0.2.1" },
     });
   }
   if (body.method === "ping") return rpcOk(body.id, {});
@@ -145,15 +160,16 @@ export async function handleMcpRequest(
 
   if (body.method === "tools/call") {
     const params = body.params ?? {};
-    const toolName = String(params.name ?? "");
+    const rawToolName = String(params.name ?? "");
+    const toolName = TOOL_ALIASES[rawToolName] ?? rawToolName;
     const args = (params.arguments ?? {}) as Record<string, unknown>;
     const rpcMeta =
       params._meta && typeof params._meta === "object"
         ? (params._meta as Record<string, unknown>)
         : undefined;
 
-    if (toolName === "agentproof_info") {
-      await store.recordMetric("/mcp:agentproof_info", "free");
+    if (toolName === "get_agentproof_info") {
+      await store.recordMetric("/mcp:get_agentproof_info", "free");
       return rpcOk(body.id, {
         content: [
           {
@@ -161,13 +177,17 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentProof",
-                version: env.APP_VERSION || "0.2.0",
+                version: env.APP_VERSION || "0.2.1",
+                brandPortal: "https://digitalfuture.cloud.run",
                 algorithm: "Ed25519",
                 jwksUrl: `${origin}/.well-known/jwks.json`,
                 network: env.X402_NETWORK || "eip155:8453",
                 payTo: env.PAY_TO_ADDRESS || null,
                 paidTools: { attest_url: "$0.002", attest_json: "$0.001", diff_url: "$0.003" },
                 cardPaymentUrl: POLAR_CHECKOUT_URL,
+                storefronts: {
+                  creatorStorefront: "https://www.agensi.io/creators/digitalfuture",
+                },
                 paymentMethods: [
                   `Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 8 DigitalFuture services)`,
                   "x402 v2 / v1 (Base USDC eip155:8453 & Solana USDC solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp) via PAYMENT-SIGNATURE / X-PAYMENT or MCP params._meta['x402/payment']",

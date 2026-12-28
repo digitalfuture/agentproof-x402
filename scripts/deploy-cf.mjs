@@ -118,7 +118,7 @@ async function main() {
       { type: "d1", name: "DB", id: dbId },
       { type: "d1", name: "BILLING_DB", id: billingDbId },
       { type: "plain_text", name: "APP_NAME", text: "AgentProof" },
-      { type: "plain_text", name: "APP_VERSION", text: "0.2.0" },
+      { type: "plain_text", name: "APP_VERSION", text: "0.2.1" },
       { type: "plain_text", name: "NOTARY_KEY_ID", text: "agentproof-ed25519-v1" },
       { type: "secret_text", name: "NOTARY_PRIVATE_JWK", text: notaryJwk },
       { type: "plain_text", name: "X402_NETWORK", text: fileEnv.X402_NETWORK || "eip155:8453" },

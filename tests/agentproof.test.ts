@@ -164,8 +164,52 @@ test("x402 v2 payment challenge + MCP server gating", async () => {
     TEST_ENV,
     { store }
   );
-  const tools = ((await mcpList.json()) as { result: { tools: unknown[] } }).result.tools;
-  assert.equal(tools.length, 6);
+  const tools = (
+    (await mcpList.json()) as {
+      result: {
+        tools: Array<{
+          name: string;
+          title?: string;
+          annotations?: Record<string, unknown>;
+          inputSchema?: { properties?: Record<string, { description?: string }> };
+        }>;
+      };
+    }
+  ).result.tools;
+  assert.deepEqual(
+    tools.map((t) => t.name),
+    ["get_agentproof_info", "claim_usdc_api_key", "verify_receipt", "attest_url", "attest_json", "diff_url"]
+  );
+  for (const tool of tools) {
+    assert.ok(tool.title && tool.title.length > 0, `Missing title on ${tool.name}`);
+    assert.ok(tool.annotations, `Missing annotations on ${tool.name}`);
+    for (const [p, d] of Object.entries(tool.inputSchema?.properties ?? {})) {
+      assert.ok(d.description && d.description.length > 5, `Missing description on ${tool.name}.${p}`);
+    }
+  }
+  const infoRes = await handleRequest(
+    new Request("https://proof.example/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_agentproof_info", arguments: {} } }),
+    }),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(infoRes.status, 200);
+  const infoPayload = JSON.parse(((await infoRes.json()) as { result: { content: Array<{ text: string }> } }).result.content[0].text) as { brandPortal: string };
+  assert.equal(infoPayload.brandPortal, "https://digitalfuture.cloud.run");
+  const aliasRes = await handleRequest(
+    new Request("https://proof.example/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "agentproof_info", arguments: {} } }),
+    }),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(aliasRes.status, 200);
+  assert.ok(((await aliasRes.json()) as { result: { content: Array<{ text: string }> } }).result.content[0].text.includes("AgentProof"));
 });
 
 test("Self-Serve Base USDC API key claim, anti-double-claim, balance & paid deduction", async () => {
