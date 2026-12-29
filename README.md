@@ -9,8 +9,10 @@
   - **Base Mainnet (`eip155:8453`):** `0x09E9519dC2b8492E5A272945e15d70199B8aF6B4`
   - **Solana Mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`):** `5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy`
 - **Full 8-API Ecosystem & Live Radar:** https://agentguard.pulauberapi.workers.dev/report
+- **🚀 30-Second Quickstart (Claude Code, Cursor, LangGraph, OpenAI Agents):** https://github.com/digitalfuture/mcp-x402-quickstart
 <!-- QUICK_PAY_END -->
 
+[![digitalfuture/agentproof-x402 MCP server](https://glama.ai/mcp/servers/digitalfuture/agentproof-x402/badges/score.svg)](https://glama.ai/mcp/servers/digitalfuture/agentproof-x402)
 [![AgentProof MCP on mcprush](https://mcprush.com/badge/agentproof-ed25519-web-attestation-diff-oracl-mcp/score.svg)](https://mcprush.com/to/agentproof-ed25519-web-attestation-diff-oracl-mcp?ref=badge)
 
 **Live Endpoint:** https://agentproof.pulauberapi.workers.dev  
