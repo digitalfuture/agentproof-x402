@@ -118,6 +118,15 @@ export async function handleRequest(
     return jsonResponse(buildX402DiscoveryJson(url.origin, env));
   }
 
+  if (request.method === "GET" && path === "/.well-known/paidbybots-claim.txt") {
+    return withCors(
+      new Response("paidbybots-claim: 2c41502090c8efe9703c6f6009fbf195fb741e39dddc9e37a98a00a46ab5c3c1\n", {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      })
+    );
+  }
+
   if (request.method === "GET" && path === "/.well-known/x402") {
     return jsonResponse({
       version: 1,
