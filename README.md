@@ -4,11 +4,11 @@
 <!-- QUICK_PAY_START -->
 ## Quick Payment Options (Card or Crypto)
 
-- **💳 Card / Apple Pay (No crypto wallet required):** Buy a prepaid credit pack (**$5 / $10 / $20**, never expires) via [**Polar.sh Checkout**](https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6) and pass `X-API-Key: DF_LIVE_-...` across **all 8 DigitalFuture REST API & Remote MCP services**.
+- **💳 Card / Apple Pay (No crypto wallet required):** Buy a prepaid credit pack (**$5 / $10 / $20**, never expires) via [**Polar.sh Checkout**](https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6) and pass `X-API-Key: DF_LIVE_-...` across **all 9 DigitalFuture REST API & Remote MCP services**.
 - **⚡ Dual-Rail `x402` USDC (Pay-Per-Call, Zero API Key):**
   - **Base Mainnet (`eip155:8453`):** `0x09E9519dC2b8492E5A272945e15d70199B8aF6B4`
   - **Solana Mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`):** `5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy`
-- **Full 8-API Ecosystem & Live Radar:** https://agentguard.pulauberapi.workers.dev/report
+- **Full 9-API Ecosystem & Live Radar:** https://agentguard.pulauberapi.workers.dev/report
 - **🚀 30-Second Quickstart (Claude Code, Cursor, LangGraph, OpenAI Agents):** https://github.com/digitalfuture/mcp-x402-quickstart
 <!-- QUICK_PAY_END -->
 
