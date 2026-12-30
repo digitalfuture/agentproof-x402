@@ -9,6 +9,7 @@
   - **Base Mainnet (`eip155:8453`):** `0x09E9519dC2b8492E5A272945e15d70199B8aF6B4`
   - **Solana Mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`):** `5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy`
 - **Full 9-API Ecosystem & Live Radar:** https://agentguard.pulauberapi.workers.dev/report
+- **📦 Offline Standalone Skill ($5 on Agensi.io):** https://www.agensi.io/skills/canonical-json-attestation-hash-chain-and-diff-auditor
 - **🚀 30-Second Quickstart (Claude Code, Cursor, LangGraph, OpenAI Agents):** https://github.com/digitalfuture/mcp-x402-quickstart
 <!-- QUICK_PAY_END -->
 

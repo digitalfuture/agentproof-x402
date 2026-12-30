@@ -152,7 +152,7 @@ export async function handleMcpRequest(
     return rpcOk(body.id, {
       protocolVersion: "2025-03-26",
       capabilities: { tools: {} },
-      serverInfo: { name: env.APP_NAME || "AgentProof", version: env.APP_VERSION || "0.2.1" },
+      serverInfo: { name: env.APP_NAME || "AgentProof", version: env.APP_VERSION || "0.2.2" },
     });
   }
   if (body.method === "ping") return rpcOk(body.id, {});
@@ -177,7 +177,7 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentProof",
-                version: env.APP_VERSION || "0.2.1",
+                version: env.APP_VERSION || "0.2.2",
                 brandPortal: "https://digitalfuture.cloud.run",
                 algorithm: "Ed25519",
                 jwksUrl: `${origin}/.well-known/jwks.json`,
@@ -186,10 +186,15 @@ export async function handleMcpRequest(
                 paidTools: { attest_url: "$0.002", attest_json: "$0.001", diff_url: "$0.003" },
                 cardPaymentUrl: POLAR_CHECKOUT_URL,
                 storefronts: {
+                  agensiSkill: {
+                    name: "Canonical JSON Attestation, Hash Chain and Diff Auditor",
+                    priceUsd: 5,
+                    url: "https://www.agensi.io/skills/canonical-json-attestation-hash-chain-and-diff-auditor",
+                  },
                   creatorStorefront: "https://www.agensi.io/creators/digitalfuture",
                 },
                 paymentMethods: [
-                  `Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 8 DigitalFuture services)`,
+                  `Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 9 DigitalFuture services)`,
                   "x402 v2 / v1 (Base USDC eip155:8453 & Solana USDC solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp) via PAYMENT-SIGNATURE / X-PAYMENT or MCP params._meta['x402/payment']",
                   "Prepaid Base USDC API Key (X-API-Key: ap_live_... via claim_usdc_api_key or POST /v1/keys/claim)",
                 ],

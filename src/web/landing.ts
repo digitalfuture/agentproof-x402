@@ -6,7 +6,7 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
     description:
       "Cryptographic Ed25519 web attestation, signed A2A JSON notary, and verifiable URL diff oracle for autonomous AI agents. Pay-per-call via x402 (USDC on Base).",
     url: origin,
-    version: env.APP_VERSION || "0.2.0",
+    version: env.APP_VERSION || "0.2.2",
     protocols: {
       mcp: `${origin}/mcp`,
       jwks: `${origin}/.well-known/jwks.json`,
@@ -89,11 +89,14 @@ export function buildLlmsTxt(origin: string, env: Env): string {
 ## Self-Serve Prepaid Base USDC API Keys (No x402 wallet required)
 - POST ${origin}/v1/keys/claim (or MCP tool claim_usdc_api_key): Submit a Base Mainnet USDC transfer txHash (>= $0.10) to receive an instant X-API-Key (ap_live_...).
 - GET ${origin}/v1/keys/balance: Check remaining micro-USDC credit balance.
+
+## Standalone Offline Skill
+- Offline Standalone Skill ($5 on Agensi.io): https://www.agensi.io/skills/canonical-json-attestation-hash-chain-and-diff-auditor
 `;
 }
 
 export function renderLandingHtml(origin: string, env: Env): string {
-  const version = env.APP_VERSION || "0.2.0";
+  const version = env.APP_VERSION || "0.2.2";
   const network = env.X402_NETWORK || "eip155:8453";
   return `<!DOCTYPE html>
 <html lang="en">
@@ -133,7 +136,7 @@ export function renderLandingHtml(origin: string, env: Env): string {
       <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;">
         <div style="max-width:560px;">
           <div style="font-size:16px; font-weight:700; color:#f8fafc; margin-bottom:4px;">Buy Prepaid API Credits by Card ($5 / $10 / $20)</div>
-          <div style="font-size:13px; color:#94a3b8; line-height:1.45;">No crypto wallet needed. Pay with Visa, Mastercard, or Apple Pay via Polar.sh and get an instant <code style="color:#7dd3fc;">X-API-Key: DF_LIVE_-...</code> key valid across all 8 DigitalFuture API &amp; Remote MCP services (1,000–20,000 calls, never expires).</div>
+          <div style="font-size:13px; color:#94a3b8; line-height:1.45;">No crypto wallet needed. Pay with Visa, Mastercard, or Apple Pay via Polar.sh and get an instant <code style="color:#7dd3fc;">X-API-Key: DF_LIVE_-...</code> key valid across all 9 DigitalFuture API &amp; Remote MCP services (1,000–20,000 calls, never expires).</div>
         </div>
         <a href="https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6" target="_blank" rel="noopener" style="display:inline-block; padding:10px 18px; border-radius:8px; background:#38bdf8; color:#0f172a; font-weight:700; font-size:14px; text-decoration:none; white-space:nowrap;">Buy Credits by Card →</a>
       </div>
@@ -146,6 +149,7 @@ export function renderLandingHtml(origin: string, env: Env): string {
       <a href="/llms.txt">llms.txt</a>
       <a href="/health">Health</a>
       <a href="https://github.com/digitalfuture/agentproof-x402">GitHub</a>
+      <a href="https://www.agensi.io/skills/canonical-json-attestation-hash-chain-and-diff-auditor" target="_blank" rel="noopener">Agensi Offline Skill ($5)</a>
     </div>
 
     <div class="grid">

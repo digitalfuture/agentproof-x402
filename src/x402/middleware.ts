@@ -146,6 +146,14 @@ export function buildPaymentRequiredPayload(
       mcpTool: "claim_usdc_api_key",
       header: "X-API-Key: ap_live_...",
       cardCheckout: buildPolarCardCheckoutInfo(),
+      storefronts: {
+        agensiSkill: {
+          name: "Canonical JSON Attestation, Hash Chain and Diff Auditor",
+          priceUsd: 5,
+          url: "https://www.agensi.io/skills/canonical-json-attestation-hash-chain-and-diff-auditor",
+        },
+        creatorStorefront: "https://www.agensi.io/creators/digitalfuture",
+      },
     },
     extensions: {
       bazaar: {
