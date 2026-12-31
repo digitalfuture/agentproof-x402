@@ -149,6 +149,7 @@ export function renderLandingHtml(origin: string, env: Env): string {
       <a href="/llms.txt">llms.txt</a>
       <a href="/health">Health</a>
       <a href="https://github.com/digitalfuture/agentproof-x402">GitHub</a>
+      <a href="https://serverdex.io/server/io-github-digitalfuture-agentproof-x402?utm_source=badge">Serverdex</a>
       <a href="https://www.agensi.io/skills/canonical-json-attestation-hash-chain-and-diff-auditor" target="_blank" rel="noopener">Agensi Offline Skill ($5)</a>
     </div>
 

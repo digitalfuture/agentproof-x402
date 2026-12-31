@@ -1,5 +1,6 @@
 # AgentProof — Ed25519 Web Attestation, A2A Notary & Signed Diff Oracle (`x402` + `MCP`)
 
+[![AgentProof — Serverdex Report Card](https://serverdex.io/server/io-github-digitalfuture-agentproof-x402/report-badge.svg)](https://serverdex.io/server/io-github-digitalfuture-agentproof-x402?utm_source=report-badge)
 
 <!-- QUICK_PAY_START -->
 ## Quick Payment Options (Card or Crypto)
