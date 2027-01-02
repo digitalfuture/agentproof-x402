@@ -178,7 +178,7 @@ export async function handleMcpRequest(
               {
                 name: env.APP_NAME || "AgentProof",
                 version: env.APP_VERSION || "0.2.2",
-                brandPortal: "https://digitalfuture.cloud.run",
+                brandPortal: "https://digitalfuture.app",
                 algorithm: "Ed25519",
                 jwksUrl: `${origin}/.well-known/jwks.json`,
                 network: env.X402_NETWORK || "eip155:8453",

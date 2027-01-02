@@ -198,7 +198,7 @@ test("x402 v2 payment challenge + MCP server gating", async () => {
   );
   assert.equal(infoRes.status, 200);
   const infoPayload = JSON.parse(((await infoRes.json()) as { result: { content: Array<{ text: string }> } }).result.content[0].text) as { brandPortal: string };
-  assert.equal(infoPayload.brandPortal, "https://digitalfuture.cloud.run");
+  assert.equal(infoPayload.brandPortal, "https://digitalfuture.app");
   const aliasRes = await handleRequest(
     new Request("https://proof.example/mcp", {
       method: "POST",
