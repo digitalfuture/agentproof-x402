@@ -1,3 +1,8 @@
+import {
+  buildCdpAuthHeaders,
+  CDP_FACILITATOR_URL,
+  isFallbackableCdpStatus,
+} from "./cdp-auth.js";
 import type { Env } from "../types.js";
 import type { ProofStore } from "../storage/d1.js";
 import { extractApiKey, sha256Hex } from "../keys/usdc-keys.js";
@@ -581,26 +586,68 @@ export async function enforceX402Payment(
     paymentRequirements,
   });
 
+  // Dual-facilitator: Base -> Coinbase CDP (with PayAI fallback); Solana -> PayAI
+  const isSolana = String(paymentRequirements.network || "").toLowerCase().includes("solana");
+  const cdpReady = !isSolana && Boolean(env.CDP_API_KEY_ID && env.CDP_API_KEY_SECRET);
+  let activeFacilitator: "cdp" | "payai" = cdpReady ? "cdp" : "payai";
   let verifyOk = false;
   let verifyReason = "facilitator_verify_failed";
-  try {
-    const vRes = await fetchFn(`${facilitatorBase}/verify`, { method: "POST", headers, body: verifyBody });
-    let vJson: Record<string, unknown> | null = null;
+  let cdpHandled = false;
+
+  if (cdpReady) {
     try {
-      vJson = (await vRes.json()) as Record<string, unknown>;
+      const cdpVerifyUrl = `${CDP_FACILITATOR_URL}/verify`;
+      const cdpHeaders = await buildCdpAuthHeaders({
+        apiKeyId: env.CDP_API_KEY_ID!,
+        apiKeySecret: env.CDP_API_KEY_SECRET!,
+        url: cdpVerifyUrl,
+        method: "POST",
+      });
+      const vRes = await fetchFn(cdpVerifyUrl, { method: "POST", headers: cdpHeaders, body: verifyBody });
+      if (isFallbackableCdpStatus(vRes.status)) {
+        activeFacilitator = "payai";
+      } else {
+        cdpHandled = true;
+        let vJson: Record<string, unknown> | null = null;
+        try {
+          vJson = (await vRes.json()) as Record<string, unknown>;
+        } catch {
+          vJson = null;
+        }
+        if (vRes.ok && vJson) {
+          verifyOk = Boolean(vJson.isValid ?? vJson.valid ?? false);
+          if (!verifyOk) verifyReason = String(vJson.invalidReason ?? vJson.invalidMessage ?? "invalid_payment");
+        } else if (vJson && (typeof vJson.invalidReason === "string" || typeof vJson.error === "string")) {
+          verifyReason = String(vJson.invalidReason ?? vJson.error);
+        } else {
+          verifyReason = `facilitator_http_${vRes.status}`;
+        }
+      }
     } catch {
-      vJson = null;
+      activeFacilitator = "payai";
     }
-    if (vRes.ok && vJson) {
-      verifyOk = Boolean(vJson.isValid ?? vJson.valid ?? false);
-      if (!verifyOk) verifyReason = String(vJson.invalidReason ?? vJson.invalidMessage ?? "invalid_payment");
-    } else if (vJson && (typeof vJson.invalidReason === "string" || typeof vJson.error === "string")) {
-      verifyReason = String(vJson.invalidReason ?? vJson.error);
-    } else {
-      verifyReason = `facilitator_http_${vRes.status}`;
+  }
+
+  if (!cdpHandled) {
+    try {
+      const vRes = await fetchFn(`${facilitatorBase}/verify`, { method: "POST", headers: headers, body: verifyBody });
+      let vJson: Record<string, unknown> | null = null;
+      try {
+        vJson = (await vRes.json()) as Record<string, unknown>;
+      } catch {
+        vJson = null;
+      }
+      if (vRes.ok && vJson) {
+        verifyOk = Boolean(vJson.isValid ?? vJson.valid ?? false);
+        if (!verifyOk) verifyReason = String(vJson.invalidReason ?? vJson.invalidMessage ?? "invalid_payment");
+      } else if (vJson && (typeof vJson.invalidReason === "string" || typeof vJson.error === "string")) {
+        verifyReason = String(vJson.invalidReason ?? vJson.error);
+      } else {
+        verifyReason = `facilitator_http_${vRes.status}`;
+      }
+    } catch (err) {
+      verifyReason = err instanceof Error ? err.message : "facilitator_unreachable";
     }
-  } catch (err) {
-    verifyReason = err instanceof Error ? err.message : "facilitator_unreachable";
   }
 
   if (!verifyOk) {
@@ -614,8 +661,7 @@ export async function enforceX402Payment(
   }
 
   const settle = async () => {
-    try {
-      const sRes = await fetchFn(`${facilitatorBase}/settle`, { method: "POST", headers, body: verifyBody });
+    const parseSettle = async (sRes: Response) => {
       const sJson = (await sRes.json()) as Record<string, unknown>;
       const success = Boolean(sRes.ok && (sJson.success ?? sJson.settled ?? false));
       const txHash =
@@ -634,6 +680,29 @@ export async function enforceX402Payment(
         }),
         error: success ? undefined : String(sJson.errorReason ?? sJson.error ?? "Settlement failed"),
       };
+    };
+
+    if (activeFacilitator === "cdp" && env.CDP_API_KEY_ID && env.CDP_API_KEY_SECRET) {
+      try {
+        const cdpSettleUrl = `${CDP_FACILITATOR_URL}/settle`;
+        const cdpHeaders = await buildCdpAuthHeaders({
+          apiKeyId: env.CDP_API_KEY_ID,
+          apiKeySecret: env.CDP_API_KEY_SECRET,
+          url: cdpSettleUrl,
+          method: "POST",
+        });
+        const sRes = await fetchFn(cdpSettleUrl, { method: "POST", headers: cdpHeaders, body: verifyBody });
+        if (!isFallbackableCdpStatus(sRes.status)) {
+          return await parseSettle(sRes);
+        }
+      } catch {
+        // fall through to PayAI
+      }
+    }
+
+    try {
+      const sRes = await fetchFn(`${facilitatorBase}/settle`, { method: "POST", headers: headers, body: verifyBody });
+      return await parseSettle(sRes);
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : "Settlement error" };
     }

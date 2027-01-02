@@ -115,6 +115,12 @@ async function main() {
     main_module: "worker.js",
     compatibility_date: "2026-01-15",
     bindings: [
+      ...((fileEnv.CDP_API_KEY_ID || fileEnv.COINBASE_API_KEY) && (fileEnv.CDP_API_KEY_SECRET || fileEnv.COINBASE_API_SECRET)
+        ? [
+            { type: "secret_text", name: "CDP_API_KEY_ID", text: fileEnv.CDP_API_KEY_ID || fileEnv.COINBASE_API_KEY },
+            { type: "secret_text", name: "CDP_API_KEY_SECRET", text: fileEnv.CDP_API_KEY_SECRET || fileEnv.COINBASE_API_SECRET },
+          ]
+        : []),
       { type: "d1", name: "DB", id: dbId },
       { type: "d1", name: "BILLING_DB", id: billingDbId },
       { type: "plain_text", name: "APP_NAME", text: "AgentProof" },
